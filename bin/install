@@ -1,0 +1,31 @@
+#!/bin/sh
+# Builds Headroom and keeps it running from login. `bin/install remove` undoes that.
+set -eu
+cd "$(dirname "$0")/.."
+label=com.nandishwar.headroom
+app="$HOME/Applications/Headroom.app"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+domain="gui/$(id -u)"
+
+stop() {
+  launchctl bootout "$domain/$label" 2>/dev/null || return 0
+  while launchctl print "$domain/$label" >/dev/null 2>&1; do sleep 0.2; done
+}
+
+if [ "${1:-}" = remove ]; then
+  stop
+  rm -rf "$app" "$agent" "$HOME/.local/bin/headroom"
+  echo "Removed. Snapshots are still in ~/Library/Application Support/Headroom"
+  exit
+fi
+
+swift build -c release
+stop
+mkdir -p "$app/Contents/MacOS" "$HOME/.local/bin" "$HOME/Library/LaunchAgents"
+cp bundle/Info.plist "$app/Contents/Info.plist"
+cp .build/release/headroom "$app/Contents/MacOS/headroom"
+codesign --force --sign - "$app"
+ln -sf "$app/Contents/MacOS/headroom" "$HOME/.local/bin/headroom"
+sed "s|HOME|$HOME|" bundle/$label.plist > "$agent"
+launchctl bootstrap "$domain" "$agent"
+echo "Headroom is running. Next: headroom setup"
