@@ -2,7 +2,7 @@
 
 Keeps my 16 GB MacBook Air from running out of memory, and restarts it once a week without me losing my place.
 
-macOS manages memory itself and no app can replace that. What an app can do is watch what's allowed to stay running. Headroom is one small background program (about 26 MB) that does five things:
+macOS manages memory itself and no app can replace that. What an app can do is watch what's allowed to stay running. Headroom is one small background program (about 22 MB) that does five things:
 
 - **Cleans up.** Every hour it stops processes nobody owns any more: dev servers and scripts whose session is gone, `tail -f` on deleted files, leftover test browsers, idle AI model servers. Anything started from an open terminal, a live Claude session, an app or launchd is left alone.
 - **Warns.** When memory gets tight it names what's using the most.
