@@ -63,8 +63,8 @@ public func gigabytes(_ bytes: UInt64) -> String {
     bytes < 1_000_000_000 ? "\(bytes / 1_000_000) MB" : String(format: "%.1f GB", Double(bytes) / 1e9)
 }
 
-/// macOS loses about 1 KB of kernel memory each time a `#!` script is run
-/// directly, and only a restart gives it back. The blocks sit in the
+/// macOS loses about 1 KB of kernel memory each time one `#!` script starts
+/// another, and only a restart gives it back. The blocks sit in the
 /// data.kalloc.1024 zone, which zprint can count without admin rights.
 public enum Leak {
     public struct Sample: Codable, Equatable {
