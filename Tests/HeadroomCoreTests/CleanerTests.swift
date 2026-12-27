@@ -11,7 +11,7 @@ import Testing
         var cleaner = Cleaner()
         cleaner.home = "/Users/me"
         cleaner.fileExists = { $0 == "/here.log" }
-        return !cleaner.stale([proc], launchd: launchd, now: now, idleSince: idleSince).isEmpty
+        return !cleaner.stale(Processes.markAutomated([proc]), launchd: launchd, now: now, idleSince: idleSince).isEmpty
     }
 
     @Test func stopsWhatNobodyOwns() {
@@ -22,6 +22,17 @@ import Testing
         #expect(isStale(proc(["bun", "/private/tmp/claude-501/x/scratchpad/server.ts"], hours: 25)))
         #expect(isStale(proc(["python3", "/Users/me/.claude/skills/x/viewer.py"], hours: 25)))
         #expect(isStale(proc(["/x/browser", "--headless=new", "--user-data-dir=/tmp/profile"], hours: 13)))
+    }
+
+    @Test func stopsHeadlessChromesLeftByScripts() {
+        let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        let puppeteer = [chrome, "--headless=new", "--user-data-dir=/var/folders/x/T/puppeteer_dev_chrome_profile-1"]
+        #expect(isStale(proc(puppeteer, hours: 0.6, path: chrome)))
+        #expect(!isStale(proc(puppeteer, hours: 0.4, path: chrome)))
+        #expect(!isStale(proc(puppeteer, hours: 9, ppid: 300, path: chrome)), "its script is still there")
+        #expect(!isStale(proc([chrome, "--headless", "--user-data-dir=/tmp/mine"], hours: 1, path: chrome)), "started by hand, may be in use")
+        #expect(!isStale(proc([chrome, "--restore-last-session"], path: chrome)), "the user's own")
+        #expect(!isStale(proc([chrome, "--remote-debugging-port=9334", "--user-data-dir=/Users/me/.ceo/chrome"], path: chrome)))
     }
 
     @Test func leavesEverythingElse() {

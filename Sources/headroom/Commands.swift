@@ -108,12 +108,8 @@ enum Commands {
         print("Username on the Wi-Fi login page: ", terminator: "")
         guard let user = readLine()?.trimmingCharacters(in: .whitespaces), !user.isEmpty else { fail("no username given") }
         // `security` asks for the password on this terminal and keeps it in the keychain.
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["add-generic-password", "-U", "-s", "headroom-wifi", "-a", user, "-w"]
-        try? process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, WiFiLogin.load()?.user == user else { fail("the login wasn't saved") }
+        let status = Shell.interactive("/usr/bin/security", ["add-generic-password", "-U", "-s", "headroom-wifi", "-a", user, "-w"])
+        guard status == 0, WiFiLogin.load()?.user == user else { fail("the login wasn't saved") }
         print("Saved in your keychain. It's only sent to \(((try? Config.load()) ?? Config()).wifiHosts.joined(separator: ", "))")
     }
 

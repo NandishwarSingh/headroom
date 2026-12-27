@@ -15,6 +15,9 @@ public struct Proc: Equatable {
     public var tty: String?
     /// True when the process is the one its terminal is talking to.
     public var foreground: Bool
+    /// A browser that a script is driving, or part of one. It runs from the
+    /// same app as the user's own browser but belongs to the script.
+    public var automated = false
 
     public init(pid: pid_t, ppid: pid_t = 1, uid: uid_t = getuid(), started: Date = .distantPast, path: String = "",
                 args: [String] = [], footprint: UInt64 = 0, cpuSeconds: Double = 0, tty: String? = nil, foreground: Bool = false) {
@@ -26,6 +29,9 @@ public struct Proc: Equatable {
     public var name: String {
         let first = args.first.map { $0.hasPrefix("-") ? String($0.dropFirst()) : $0 } ?? path
         return (first as NSString).lastPathComponent
+    }
+    var browserProfile: String? {
+        args.first { $0.hasPrefix("--user-data-dir=") }.map { String($0.dropFirst("--user-data-dir=".count)) }
     }
     public var command: String { args.isEmpty ? path : args.joined(separator: " ") }
 }
@@ -41,7 +47,25 @@ public enum Processes {
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
         var argsBuffer = [CChar](repeating: 0, count: 1 << 20)
-        return pids.prefix(max(0, count)).compactMap { read($0, &argsBuffer) }
+        return markAutomated(pids.prefix(max(0, count)).compactMap { read($0, &argsBuffer) })
+    }
+
+    static func markAutomated(_ all: [Proc]) -> [Proc] {
+        let browsers = all.filter { proc in
+            proc.args.contains { $0.hasPrefix("--headless") }
+                || (proc.args.contains { $0.hasPrefix("--remote-debugging") } && proc.browserProfile.map(isTemporary) == true)
+        }
+        guard !browsers.isEmpty else { return all }
+        let marked = Set(browsers.flatMap { [$0] + descendants(of: $0.pid, in: all) }.map(\.pid))
+        return all.map { proc in
+            var copy = proc
+            copy.automated = marked.contains(proc.pid)
+            return copy
+        }
+    }
+
+    static func isTemporary(_ path: String) -> Bool {
+        ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"].contains { path.hasPrefix($0) }
     }
 
     public static func one(_ pid: pid_t) -> Proc? {
@@ -159,6 +183,17 @@ public enum Processes {
 }
 
 public enum Shell {
+    /// For programs that ask something in the terminal. `Process` would put
+    /// them in the background, where reading from the terminal freezes them.
+    public static func interactive(_ path: String, _ args: [String]) -> Int32 {
+        var pid: pid_t = 0, status: Int32 = 0
+        var arguments = ([path] + args).map { strdup($0) } + [nil]
+        defer { arguments.forEach { free($0) } }
+        guard posix_spawn(&pid, path, nil, nil, &arguments, environ) == 0 else { return -1 }
+        while waitpid(pid, &status, 0) == -1, errno == EINTR {}
+        return status == 0 ? 0 : 1
+    }
+
     /// For programs that leave something running: waiting for the end of their
     /// output would mean waiting for that too.
     public static func launch(_ path: String, _ args: [String]) {

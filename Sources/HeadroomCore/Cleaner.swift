@@ -39,17 +39,18 @@ public struct Cleaner {
             return "follows a file that is gone"
         }
         if Self.modelServers.contains(proc.name), idle > hour / 2 { return "AI model idle for 30 minutes" }
+        // Puppeteer and Playwright stay the parent of a browser while they use it.
+        if age > hour / 2, proc.automated, let profile = proc.browserProfile, ["puppeteer", "playwright"].contains(where: profile.contains) {
+            return "abandoned test browser"
+        }
         guard age > 12 * hour else { return nil }
         let command = proc.command
         if Self.devServer.firstMatch(in: command, range: NSRange(command.startIndex..., in: command)) != nil {
             return "abandoned dev server"
         }
-        let profile = proc.args.first { $0.hasPrefix("--user-data-dir=") }?.dropFirst("--user-data-dir=".count)
-        if let profile, isTemporary(String(profile)), proc.args.contains(where: { $0.hasPrefix("--headless") || $0.hasPrefix("--remote-debugging") }) {
-            return "abandoned test browser"
-        }
+        if proc.automated, proc.browserProfile.map(Processes.isTemporary) == true { return "abandoned test browser" }
         if age > 24 * hour, Self.interpreters.contains(proc.name), let script = proc.args.dropFirst().first(where: { !$0.hasPrefix("-") }),
-           isTemporary(script) || script.hasPrefix(home + "/.claude/") {
+           Processes.isTemporary(script) || script.hasPrefix(home + "/.claude/") {
             return "leftover script from a finished session"
         }
         return nil
@@ -60,17 +61,13 @@ public struct Cleaner {
         let files = args.dropFirst().filter { $0.hasPrefix("/") }
         return files.isEmpty ? nil : files
     }
-
-    private func isTemporary(_ path: String) -> Bool {
-        ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"].contains { path.hasPrefix($0) }
-    }
 }
 
 extension Proc {
     /// An app the user opened. Python and node ship as .app bundles inside
     /// Homebrew, so only the real application folders count.
     public var isApp: Bool {
-        guard path.contains(".app/Contents/") else { return false }
+        guard !automated, path.contains(".app/Contents/") else { return false }
         return ["/Applications/", "/System/", NSHomeDirectory() + "/Applications/"].contains { path.hasPrefix($0) }
     }
     public var isClaude: Bool { name == "claude" || path.contains("/claude/versions/") }

@@ -29,6 +29,9 @@ public struct Memory {
         return .normal
     }
 
+    /// The numbers behind the decision, for the log.
+    public var detail: String { "kernel level \(kernelPressure.rawValue), compressor \(compressor * 100 / total)% of RAM, swap \(gigabytes(swapUsed))" }
+
     public static func now() -> Memory {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)

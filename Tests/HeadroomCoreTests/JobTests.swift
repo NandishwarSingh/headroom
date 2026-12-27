@@ -31,6 +31,18 @@ private func memory(_ kernel: Memory.Pressure = .normal, compressor: UInt64 = gb
         #expect(jobs[0].footprint == 6 * gb + 1)
     }
 
+    @Test func countsAScriptsBrowserWithTheScript() {
+        let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", helper = "/Applications/Google Chrome.app/Contents/Frameworks/Helper"
+        let procs = Processes.markAutomated(desktop + [
+            Proc(pid: 51, ppid: 50, path: helper, args: [helper, "--type=renderer"], footprint: gb),
+            Proc(pid: 60, ppid: 14, args: ["node", "render.mjs"], footprint: 1),
+            Proc(pid: 61, ppid: 60, path: chrome, args: [chrome, "--headless=new", "--user-data-dir=/tmp/p"], footprint: 2 * gb),
+            Proc(pid: 62, ppid: 61, path: helper, args: [helper, "--type=renderer"], footprint: 3 * gb),
+        ])
+        #expect(Guardian.apps(in: procs).first?.bytes == 9 * gb, "only the user's own Chrome")
+        #expect(Job.all(in: procs, launchd: [10, 30, 50]).first?.footprint == 11 * gb + 2)
+    }
+
     @Test func pausesOnlyARealRunaway() {
         let jobs = Job.all(in: desktop, launchd: [10, 30, 50])
         var guardian = Guardian()

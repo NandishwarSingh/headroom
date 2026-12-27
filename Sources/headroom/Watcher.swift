@@ -8,6 +8,8 @@ struct Memo: Codable {
     /// user can start one, so the first is never at night with nobody there.
     var restartWorks = false
     var paused: [PausedJob] = []
+    /// Jobs the user chose to continue. They aren't paused a second time.
+    var continued: [PausedJob]?
 
     struct PausedJob: Codable {
         var name: String
@@ -68,9 +70,11 @@ final class Watcher {
     // MARK: Memory
 
     private func checkMemory() {
+        let memory = Memory.now()
         let action = guardian.decide(
-            Memory.now(), biggestApp: Guardian.apps(in: Processes.all()).first.map { "\($0.name) (\(gigabytes($0.bytes)))" },
-            jobs: Job.all(in: Processes.all(), launchd: Processes.launchdJobs()))
+            memory, biggestApp: Guardian.apps(in: Processes.all()).first.map { "\($0.name) (\(gigabytes($0.bytes)))" },
+            jobs: jobs())
+        if case .nothing = action {} else { log(memory.detail) }
         switch action {
         case .nothing: break
         case .warn(let cause): Notifier.tell("Memory is getting tight", "Using the most: \(cause).")
@@ -81,6 +85,11 @@ final class Watcher {
             memo.save()
             Notifier.ask("Paused \(job.name)", "\(job.summary) was about to use up the memory. Nothing in it is lost.", .paused, then: answered)
         }
+    }
+
+    private func jobs() -> [Job] {
+        let spared = Set((Memo.load().continued ?? []).flatMap(\.alive).map(\.pid))
+        return Job.all(in: Processes.all(), launchd: Processes.launchdJobs()).filter { !spared.contains($0.root.pid) }
     }
 
     private func sampleLeak() {
@@ -312,7 +321,12 @@ final class Watcher {
 }
 
 enum PausedJobs {
-    static func resume() { finish { for proc in $0 { Processes.signal(proc, SIGCONT) } } }
+    static func resume() {
+        var memo = Memo.load()
+        memo.continued = (memo.continued ?? []).filter { !$0.alive.isEmpty } + memo.paused
+        memo.save()
+        finish { for proc in $0 { Processes.signal(proc, SIGCONT) } }
+    }
     static func stop() { finish { Processes.stop($0, in: []) } }
     private static func finish(_ act: ([Proc]) -> Void) {
         var memo = Memo.load()
